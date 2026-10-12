@@ -327,6 +327,8 @@ Here are a few steps to quickly get started:
 
 - In the call log, press `>` to append the selected query to its connection's scratchpad and
   focus the editor. Existing SQL is preserved, and the cursor moves to the inserted query.
+  Press `gd` in the call log (on the selected query) or in the result window (for the displayed
+  query) to do the same.
 
 - Results are first saved to a temporary disk cache while the result buffer shows a loading
   indicator. Once retrieval finishes, the "result" buffer (bottom right by default) reads only

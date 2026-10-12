@@ -23,6 +23,7 @@ local action_descriptions = {
   yank_all_csv = "Copy all rows as CSV",
   cancel_call = "Cancel current query",
   refresh = "Run current query again, keeping results while loading",
+  goto_query = "Go to connection scratchpad with the displayed query",
 }
 
 -- ResultUI represents the part of ui with displayed results
@@ -413,6 +414,9 @@ function ResultUI:get_actions()
     refresh = function()
       self:refresh()
     end,
+    goto_query = function()
+      self:goto_query()
+    end,
   }
 end
 
@@ -472,6 +476,21 @@ function ResultUI:refresh()
   end, self.progress_opts)
   -- A fast query may already have completed before the execute RPC returned.
   self:on_call_state_changed { call = refreshed }
+end
+
+-- Appends the displayed call's query to its connection's scratchpad and focuses the editor.
+function ResultUI:goto_query()
+  local call = self.current_call
+  if not call or not call.query then
+    return
+  end
+  local conn_id = call.connection_id
+  if not conn_id or conn_id:match("^%s*$") then
+    vim.notify("DBee: This query's history is missing its original connection.", vim.log.levels.ERROR)
+    return
+  end
+
+  require("dbee.api.state").editor():append_connection_query(conn_id, call.query)
 end
 
 -- Gets the currently displayed call.

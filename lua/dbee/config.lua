@@ -273,6 +273,8 @@ config.default = {
       { key = "?", mode = "n", action = "show_help" },
       -- rerun the displayed query while keeping its previous results visible
       { key = "R", mode = "n", action = "refresh" },
+      -- go to the connection's scratchpad with the displayed query appended
+      { key = "gd", mode = "n", action = "goto_query" },
       -- cycle only through open scratchpads
       {
         key = "[b",
@@ -382,6 +384,8 @@ config.default = {
       { key = "yy", mode = "n", action = "yank_query" },
       -- append the selected query to its connection's scratchpad and focus the editor
       { key = ">", mode = "n", action = "edit_query" },
+      -- go to the selected query in its connection's scratchpad
+      { key = "gd", mode = "n", action = "goto_query" },
       -- cancel the currently selected call (if its still executing)
       { key = "<C-c>", mode = "", action = "cancel_call" },
     },

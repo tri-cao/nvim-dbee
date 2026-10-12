@@ -14,6 +14,45 @@ local function notify(message)
   vim.notify(message, vim.log.levels.WARN, { title = "DBee search" })
 end
 
+-- Connections whose background metadata load finished; set by the event below.
+local loaded_at = {}
+local listening = false
+
+local function listen(handler)
+  if listening then
+    return
+  end
+  listening = true
+  handler:register_event_listener("metadata_refresh_state_changed", function(data)
+    -- Whole-connection loads report node_id == conn_id; subtree refreshes use a node id.
+    if not data.refreshing and (not data.node_id or data.node_id == data.conn_id) then
+      loaded_at[data.conn_id] = { error = data.error }
+    end
+  end)
+end
+
+-- Load a connection's snapshot in the Go backend without blocking the UI.
+-- Returns true when the snapshot is ready to be read from cache.
+local function load_metadata(handler, ctx, conn)
+  loaded_at[conn.id] = nil
+  -- Vimscript functions can't be called from the picker's fast-event context.
+  local started, err = ctx.async:schedule(function()
+    return pcall(handler.connection_load_metadata_async, handler, conn.id)
+  end)
+  if not started then
+    notify("Cannot load metadata for " .. conn.name .. ": " .. tostring(err))
+    return false
+  end
+  local deadline = vim.uv.hrtime() + 120e9
+  while not loaded_at[conn.id] do
+    if ctx.picker.closed or vim.uv.hrtime() > deadline then
+      return false
+    end
+    ctx.async:sleep(50)
+  end
+  return not loaded_at[conn.id].error
+end
+
 -- Keep connection IDs and adapter table options separate from display paths.
 local function structures(conn, nodes, path, sql_path, emit)
   if not nodes or nodes == vim.NIL then
@@ -56,6 +95,7 @@ function M.open(handler, editor, result, open_ui, pattern)
     return
   end
 
+  listen(handler)
   return snacks.picker.pick {
     title = "DBee search",
     pattern = pattern or "",
@@ -82,7 +122,8 @@ function M.open(handler, editor, result, open_ui, pattern)
           emit { text = conn.name .. " [connection]", kind = "connection", conn_id = conn.id }
         end
         for _, conn in ipairs(connections) do
-          local nodes = ctx.async:schedule(function()
+          -- The snapshot is now cached, so the structure call below is cheap.
+          local nodes = load_metadata(handler, ctx, conn) and ctx.async:schedule(function()
             if ctx.picker.closed then
               return {}
             end
@@ -92,7 +133,7 @@ function M.open(handler, editor, result, open_ui, pattern)
               return {}
             end
             return structure
-          end)
+          end) or {}
           structures(conn, nodes, "", "", emit)
         end
       end

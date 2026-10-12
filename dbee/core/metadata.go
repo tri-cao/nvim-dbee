@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+	"sync"
 )
 
 // Metadata is a snapshot of database structure, columns, and available DDL.
@@ -66,31 +67,75 @@ func (c *Connection) collectDDL(metadata *Metadata) (*Metadata, error) {
 		}
 		return metadata, nil
 	}
-	ddls := make(map[string]string)
-	var collect func([]*Structure) error
-	collect = func(nodes []*Structure) error {
+	metadata.DDL, err = c.collectDDLParallel(metadata.Structure)
+	if err != nil {
+		return nil, err
+	}
+	return metadata, nil
+}
+
+// ddlWorkers bounds concurrent DDL queries so large schemas don't take one
+// round trip per table in sequence, nor exhaust the server's connections.
+const ddlWorkers = 8
+
+type ddlJob struct {
+	opts  *TableOptions
+	query string
+}
+
+// collectDDLParallel fetches DDL for every table. Tables whose DDL cannot be read
+// (e.g. a broken view or missing privilege) are skipped; the snapshot is only
+// rejected when no DDL could be read at all.
+func (c *Connection) collectDDLParallel(structure []*Structure) (map[string]string, error) {
+	var jobs []ddlJob
+	var collect func([]*Structure)
+	collect = func(nodes []*Structure) {
 		for _, node := range nodes {
 			if node.Type != StructureTypeNone && node.Type != StructureTypeSchema && c.adapter != nil {
 				opts := &TableOptions{Schema: node.Schema, Table: node.Name, Materialization: node.Type}
 				if query := c.GetHelpers(opts)["DDL"]; strings.TrimSpace(query) != "" {
-					ddl, err := c.queryDDL(query)
-					if err != nil {
-						return fmt.Errorf("DDL for %s.%s: %w", node.Schema, node.Name, err)
-					}
-					ddls[ColumnKey(opts)] = ddl
+					jobs = append(jobs, ddlJob{opts: opts, query: query})
 				}
 			}
-			if err := collect(node.Children); err != nil {
-				return err
-			}
+			collect(node.Children)
 		}
-		return nil
 	}
-	if err := collect(metadata.Structure); err != nil {
-		return nil, err
+	collect(structure)
+
+	results := make([]string, len(jobs))
+	errs := make([]error, len(jobs))
+	queue := make(chan int)
+	var wg sync.WaitGroup
+	for w := 0; w < ddlWorkers && w < len(jobs); w++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for i := range queue {
+				results[i], errs[i] = c.queryDDL(jobs[i].query)
+			}
+		}()
 	}
-	metadata.DDL = ddls
-	return metadata, nil
+	for i := range jobs {
+		queue <- i
+	}
+	close(queue)
+	wg.Wait()
+
+	ddls := make(map[string]string, len(jobs))
+	var firstErr error
+	for i, job := range jobs {
+		if errs[i] != nil {
+			if firstErr == nil {
+				firstErr = fmt.Errorf("DDL for %s.%s: %w", job.opts.Schema, job.opts.Table, errs[i])
+			}
+			continue
+		}
+		ddls[ColumnKey(job.opts)] = results[i]
+	}
+	if len(jobs) > 0 && len(ddls) == 0 {
+		return nil, firstErr
+	}
+	return ddls, nil
 }
 
 func (c *Connection) collectColumns() (*Metadata, error) {
@@ -124,6 +169,15 @@ func (c *Connection) columnsForStructure(structure []*Structure) (*Metadata, err
 		return nil, err
 	}
 	return metadata, nil
+}
+
+// GetDDL reads one object's DDL live, for snapshots that skip bulk DDL collection.
+func (c *Connection) GetDDL(opts *TableOptions) (string, error) {
+	query := c.GetHelpers(opts)["DDL"]
+	if strings.TrimSpace(query) == "" {
+		return "", fmt.Errorf("no DDL helper for %s.%s", opts.Schema, opts.Table)
+	}
+	return c.queryDDL(query)
 }
 
 // queryDDL bypasses user query limits and result history. SHOW CREATE in MySQL

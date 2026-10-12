@@ -9,6 +9,7 @@ local action_descriptions = {
   show_result = "Show result of selected query",
   yank_query = "Copy entire selected query",
   edit_query = "Append selected query to connection scratchpad and focus editor",
+  goto_query = "Go to connection scratchpad with selected query",
   cancel_call = "Cancel selected query if still executing",
 }
 
@@ -220,6 +221,9 @@ function CallLogUI:get_actions()
       end
 
       vim.fn.setreg(vim.v.register, node.call.query, "v")
+    end,
+    goto_query = function()
+      self:do_action("edit_query")
     end,
     edit_query = function()
       local node = self.tree:get_node()

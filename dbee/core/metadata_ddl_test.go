@@ -3,6 +3,7 @@ package core_test
 import (
 	"context"
 	"errors"
+	"sync/atomic"
 	"testing"
 
 	"github.com/kndndrj/nvim-dbee/dbee/core"
@@ -74,4 +75,27 @@ func TestMetadataWithoutDDLSupportStillCollectsColumns(t *testing.T) {
 	require.NotNil(t, snapshot.DDL)
 	require.Empty(t, snapshot.DDL)
 	require.Len(t, snapshot.Columns, 1)
+}
+
+func TestMetadataDDLSkipsTablesThatFail(t *testing.T) {
+	var calls atomic.Int32
+	adapter := mock.NewAdapter([]core.Row{{"CREATE TABLE t (id INT)"}},
+		mock.AdapterWithTableDefinition("users", []*core.Column{{Name: "id", Type: "INT"}}),
+		mock.AdapterWithTableDefinition("orders", []*core.Column{{Name: "id", Type: "INT"}}),
+		mock.AdapterWithTableHelper("DDL", "SHOW CREATE TABLE t"),
+		mock.AdapterWithResultStreamOpts(mock.ResultStreamWithHeader(core.Header{"ddl"})),
+		mock.AdapterWithQuerySideEffect("SHOW CREATE TABLE t", func(context.Context) error {
+			if calls.Add(1) == 1 {
+				return errors.New("broken view")
+			}
+			return nil
+		}),
+	)
+	conn, err := core.NewConnection(&core.ConnectionParams{}, adapter)
+	require.NoError(t, err)
+	defer conn.Close()
+	snapshot, err := conn.GetMetadata()
+	require.NoError(t, err)
+	require.Len(t, snapshot.DDL, 1)
+	require.Len(t, snapshot.Columns, 2)
 }
