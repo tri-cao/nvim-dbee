@@ -625,6 +625,114 @@ function M.expand_star(handler, text, cursor, cache)
   return edits
 end
 
+---Resolve the table (or alias of a table) under the cursor to adapter table options.
+---@param handler Handler
+---@param text string full buffer text
+---@param cursor integer one-based byte position of the cursor
+---@param cache? table
+---@return { table: string, schema: string, materialization: string }? opts
+---@return string? name display name of the resolved table, or an error when opts is nil
+function M.table_at_cursor(handler, text, cursor, cache)
+  local conn = handler:get_current_connection()
+  if not conn then
+    return nil, "No connection selected"
+  end
+  local tokens = sql.scan(text, conn.type)
+  if conn.type == "bigquery" then
+    -- Unquoted BigQuery project IDs may contain dashes, e.g. my-project.dataset.table.
+    local merged = {}
+    for _, token in ipairs(tokens) do
+      local previous, before = merged[#merged], merged[#merged - 1]
+      if
+        token.kind == "word"
+        and not token.quote
+        and previous
+        and previous.value == "-"
+        and previous.kind == "symbol"
+        and previous.first == before.last + 1
+        and token.first == previous.last + 1
+        and before.kind == "word"
+        and not before.quote
+      then
+        merged[#merged] = nil
+        before.value = before.value .. "-" .. token.value
+        before.lower = before.value:lower()
+        before.last = token.last
+      else
+        merged[#merged + 1] = token
+      end
+    end
+    tokens = merged
+  end
+  local index
+  for i, token in ipairs(tokens) do
+    if token.kind == "word" and token.first <= cursor and cursor <= token.last then
+      index = i
+      break
+    end
+  end
+  if not index then
+    return nil, nil
+  end
+
+  -- Expand to the whole dotted path around the cursor, e.g. schema.table.
+  local first, last = index, index
+  while tokens[first - 1] and tokens[first - 1].value == "." and sql.identifier(tokens[first - 2]) do
+    first = first - 2
+  end
+  while tokens[last + 1] and tokens[last + 1].value == "." and sql.identifier(tokens[last + 2]) do
+    last = last + 2
+  end
+  local parts, quotes = {}, {}
+  for i = first, last, 2 do
+    if not sql.identifier(tokens[i]) then
+      return nil, nil
+    end
+    if tokens[i].quote == "`" and conn.type == "bigquery" then
+      -- GoogleSQL quotes the entire project.dataset.table path with one backtick pair.
+      for part in tokens[i].value:gmatch("[^.]+") do
+        parts[#parts + 1], quotes[#quotes + 1] = part, "`"
+      end
+    else
+      parts[#parts + 1], quotes[#quotes + 1] = tokens[i].value, tokens[i].quote or false
+    end
+  end
+
+  local metadata = get_metadata(handler, conn, cache)
+  if not metadata then
+    return nil, "Table metadata is unavailable; refresh the connection and try again"
+  end
+  local function find(names, name_quotes)
+    local matches = {}
+    for _, entry in ipairs(metadata.tables) do
+      if metadata_matches(entry.parts, names, name_quotes, conn) then
+        matches[#matches + 1] = entry
+      end
+    end
+    return matches
+  end
+
+  local matches = find(parts, quotes)
+  if #matches == 0 and index == first then
+    -- Not a table name; it may be an alias (or alias.column qualifier) in the statement at the cursor.
+    local alias_parts, alias_quotes = { parts[1] }, { quotes[1] }
+    local parsed = sql.parse(text, cursor, conn.type)
+    for _, source in ipairs(parsed.scope and parsed.scope.sources or {}) do
+      if source.alias and source.parts and source_matches(source, alias_parts, alias_quotes, conn) then
+        matches = find(source.parts, source.quotes)
+        break
+      end
+    end
+  end
+  if #matches == 0 then
+    return nil, nil
+  end
+  if #matches > 1 then
+    return nil, "Ambiguous table name " .. join(parts)
+  end
+  return matches[1].opts, join(matches[1].parts)
+end
+
 function M.new(handler)
   local cache = {}
   handler:register_event_listener("metadata_refresh_state_changed", function(data)
@@ -645,6 +753,9 @@ function M.new(handler)
     end,
     expand_star = function(_, text, cursor)
       return M.expand_star(handler, text, cursor, cache)
+    end,
+    table_at_cursor = function(_, text, cursor)
+      return M.table_at_cursor(handler, text, cursor, cache)
     end,
   }
 end

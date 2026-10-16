@@ -537,18 +537,40 @@ func (h *Handler) getStoreWriter(output string, arg ...any) (writer io.Writer, c
 			return nil, func() {}, fmt.Errorf("no buffer provided")
 		}
 
-		buf, ok := arg[0].(int64)
-		if ok {
-			return newBuffer(h.vim, nvim.Buffer(buf)), func() {}, nil
+		// msgpack may decode small integers as any int/uint width
+		var buf int64
+		switch v := arg[0].(type) {
+		case int:
+			buf = int64(v)
+		case int8:
+			buf = int64(v)
+		case int16:
+			buf = int64(v)
+		case int32:
+			buf = int64(v)
+		case int64:
+			buf = v
+		case uint:
+			buf = int64(v)
+		case uint8:
+			buf = int64(v)
+		case uint16:
+			buf = int64(v)
+		case uint32:
+			buf = int64(v)
+		case uint64:
+			buf = int64(v)
+		case string:
+			parsed, err := strconv.ParseInt(v, 10, 64)
+			if err != nil {
+				return nil, func() {}, err
+			}
+			buf = parsed
+		default:
+			return nil, func() {}, fmt.Errorf("buffer number not an int")
 		}
 
-		bufstr, ok := arg[0].(string)
-		if ok {
-			buf, err := strconv.ParseInt(bufstr, 10, 64)
-			return newBuffer(h.vim, nvim.Buffer(buf)), func() {}, err
-		}
-
-		return nil, func() {}, fmt.Errorf("buffer number not an int")
+		return newBuffer(h.vim, nvim.Buffer(buf)), func() {}, nil
 
 	case "yank":
 		register := ""

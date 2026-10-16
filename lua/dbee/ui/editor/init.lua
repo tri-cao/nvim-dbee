@@ -209,6 +209,9 @@ function EditorUI:get_actions()
     expand_star = function()
       self:expand_star()
     end,
+    show_ddl = function()
+      require("dbee.ui.editor.hover").show(self.handler, self.completion)
+    end,
     prev_note = function()
       self:cycle_note(-vim.v.count1)
     end,

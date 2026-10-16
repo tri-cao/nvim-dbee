@@ -189,6 +189,8 @@ Here are the defaults:
           { key = "cw", mode = "n", action = "action_2" },
           -- action_3 deletes a note or connection (removes connection from the file if you configured it like so)
           { key = "dd", mode = "n", action = "action_3" },
+          -- copy the full path of a table/schema (project.dataset.table for BigQuery, schema.table otherwise)
+          { key = "yy", mode = "n", action = "copy_path" },
           -- open the connection's scratchpad and focus the editor
           { key = "o", mode = "n", action = "open_scratchpad" },
           -- mappings for menu popups:
@@ -372,6 +374,9 @@ Here are the defaults:
 
         -- SQL suggestions; delay in milliseconds.
         completion = { enabled = true, auto = true, delay = 100 },
+
+        -- also map K to the table DDL hover in ordinary SQL files
+        hover_sql_files = true,
     
         -- directory where to store the scratchpads.
         --directory = "path/to/scratchpad/dir",
@@ -380,6 +385,8 @@ Here are the defaults:
         mappings = {
           { key = "<C-Space>", mode = "i", action = "complete" },
           { key = "<C-S-m>", mode = { "n", "i" }, action = "expand_star" },
+          -- show the DDL of the table (or alias) under the cursor in a hover
+          { key = "K", mode = "n", action = "show_ddl" },
           -- run what's currently selected on the active connection
           { key = "BB", mode = "v", action = "run_selection" },
           -- run the whole file on the active connection
@@ -704,6 +711,12 @@ qualified by alias or table name. t.* expands only t, retaining its qualifier.
 CTEs and subqueries use their output columns. COUNT(*) and multiplication are
 unchanged. Expansion uses the active connection's cached metadata and is undone
 as one edit. The editor mapping action is expand_star.
+
+Press K in normal mode on a table name or alias to show its DDL in a hover
+(press K again to focus it). It works in scratchpads and, unless
+`editor.hover_sql_files = false`, in ordinary SQL files using the active
+connection. The editor mapping action is show_ddl; without a table under the
+cursor, K falls back to LSP hover or keywordprg.
 
 Configure completion in setup:
 >lua

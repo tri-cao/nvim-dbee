@@ -252,6 +252,8 @@ Here are a few steps to quickly get started:
       below.)
     - Press `<CR>` on a connection to activate it and expand / collapse it; on a dataset, schema,
       or database group to expand / collapse it; on a table or view to run its `List` query directly.
+    - Press `yy` on a table, view, or dataset/schema to copy its full path
+      (`project.dataset.table` for BigQuery, `schema.table` for other databases).
     - Press `o` on a connection or any dataset, database, table, or column inside it to open that
       connection's scratchpad and focus the editor. Its name is `<connection name>.sql`, and its
       buffer appears in the bufferline. The scratchpad is created once and reused. Existing
@@ -293,6 +295,10 @@ Here are a few steps to quickly get started:
   - Configure `editor.completion = { enabled = true, auto = true, delay = 100 }` to adjust the popup
     delay in milliseconds. Set `auto = false` for manual completion, or `enabled = false` to keep
     your existing completion setup. Built-in completion needs no additional plugin.
+  - Press `K` in normal mode on a table name or table alias to show its DDL in a hover (press `K`
+    again to focus it). This works in scratchpads and, by default, ordinary SQL files using DBee's
+    active connection; set `editor.hover_sql_files = false` to leave `K` alone in SQL files.
+    When nothing is found under the cursor, `K` falls back to LSP hover or `keywordprg`.
   - Blink can use the `dbee.completion.blink` provider in `sources.providers`. Enable it for SQL
     filetypes to complete both scratchpads and ordinary SQL files using DBee's active connection.
     Set `editor.completion.auto = false` when Blink manages the completion menu.

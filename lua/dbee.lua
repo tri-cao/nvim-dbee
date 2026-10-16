@@ -27,6 +27,10 @@ function dbee.setup(cfg)
   config.validate(merged)
 
   api.setup(merged)
+
+  if merged.editor.hover_sql_files then
+    require("dbee.ui.editor.hover").setup_sql_files()
+  end
 end
 
 ---Toggle dbee UI.

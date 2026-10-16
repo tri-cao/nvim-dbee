@@ -28,7 +28,7 @@ local config = {}
 ---@alias result_config { focus_result: boolean, pin_header: boolean, mappings: key_mapping[], page_size: integer, progress: progress_config, window_options: table<string, any>, buffer_options: table<string, any> }
 
 ---Configuration for editor UI tile.
----@alias editor_config { directory: string, mappings: key_mapping[], completion: completion_config, window_options: table<string, any>, buffer_options: table<string, any> }
+---@alias editor_config { directory: string, mappings: key_mapping[], completion: completion_config, hover_sql_files: boolean, window_options: table<string, any>, buffer_options: table<string, any> }
 
 ---SQL editor completion options.
 ---@alias completion_config { enabled: boolean, auto: boolean, delay: integer }
@@ -118,6 +118,8 @@ config.default = {
       { key = "cw", mode = "n", action = "action_2" },
       -- action_3 deletes a note or connection (removes connection from the file if you configured it like so)
       { key = "dd", mode = "n", action = "action_3" },
+      -- copy the full path of a table/schema (project.dataset.table for BigQuery, schema.table otherwise)
+      { key = "yy", mode = "n", action = "copy_path" },
       -- open the connection's scratchpad and focus the editor
       { key = "o", mode = "n", action = "open_scratchpad" },
       -- mappings for menu popups:
@@ -332,6 +334,9 @@ config.default = {
     -- Use <C-Space> or <C-x><C-o> to request suggestions manually.
     completion = { enabled = true, auto = true, delay = 100 },
 
+    -- also map K to the table DDL hover in ordinary SQL files (scratchpads use `mappings`).
+    hover_sql_files = true,
+
     -- directory where to store the scratchpads.
     --directory = "path/to/scratchpad/dir",
 
@@ -339,6 +344,8 @@ config.default = {
     mappings = {
       { key = "<C-Space>", mode = "i", action = "complete", opts = { desc = "Complete SQL" } },
       { key = "<C-S-m>", mode = { "n", "i" }, action = "expand_star", opts = { desc = "Expand SQL *" } },
+      -- show the DDL of the table (or table alias) under the cursor in a hover
+      { key = "K", mode = "n", action = "show_ddl", opts = { desc = "Show table DDL" } },
       -- cycle only through open scratchpads
       { key = "[b", mode = "n", action = "prev_note", opts = { desc = "Previous scratchpad" } },
       { key = "]b", mode = "n", action = "next_note", opts = { desc = "Next scratchpad" } },
@@ -460,6 +467,7 @@ function config.validate(cfg)
     result_progress = { cfg.result.progress, "table" },
     result_mappings = { cfg.result.mappings, "table" },
     editor_mappings = { cfg.editor.mappings, "table" },
+    editor_hover_sql_files = { cfg.editor.hover_sql_files, "boolean" },
     editor_completion = { cfg.editor.completion, "table" },
     editor_completion_enabled = { cfg.editor.completion.enabled, "boolean" },
     editor_completion_auto = { cfg.editor.completion.auto, "boolean" },

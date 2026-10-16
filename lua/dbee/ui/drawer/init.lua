@@ -16,6 +16,7 @@ local expansion = require("dbee.ui.drawer.expansion")
 ---@field action_1? drawer_node_action primary action if function takes a second selection parameter, pick_items get picked before the call
 ---@field action_2? drawer_node_action secondary action if function takes a second selection parameter, pick_items get picked before the call
 ---@field action_3? drawer_node_action tertiary action if function takes a second selection parameter, pick_items get picked before the call
+---@field full_path? fun():string fully qualified name of the node
 ---@field action_add_connection? drawer_node_action add a connection to this source
 ---@field action_edit_source? drawer_node_action edit the source file for this connection
 ---@field lazy_children? fun():DrawerUINode[] lazy loaded child nodes
@@ -379,6 +380,19 @@ function DrawerUI:get_actions()
       vim.api.nvim_win_set_cursor(mouse.winid, { mouse.line, 0 })
       self:do_action("action_1")
     end,
+    copy_path = function()
+      local node = self.tree:get_node() --[[@as DrawerUINode]]
+      if not node or type(node.full_path) ~= "function" then
+        return
+      end
+      local path = node.full_path()
+      if not path or path == "" then
+        return
+      end
+      vim.fn.setreg("+", path)
+      vim.fn.setreg('"', path)
+      vim.notify("Copied: " .. path, vim.log.levels.INFO)
+    end,
     refresh_metadata = function()
       local node = self.tree:get_node()
       -- Columns inherit the scope of their table; structural nodes carry their own.
@@ -487,7 +501,7 @@ function DrawerUI:refresh_connection(id)
     local exp = expansion.get(self.tree, id)
     -- The connection itself survives set_nodes; its children are already loaded below.
     exp[id] = nil
-    self.tree:set_nodes(convert.connection_nodes(self.handler, { id = id }, self.result), id)
+    self.tree:set_nodes(convert.connection_nodes(self.handler, self.handler:connection_get_params(id) or { id = id }, self.result), id)
     expansion.set(self.tree, exp)
   end
   self.tree:render()

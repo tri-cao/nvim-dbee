@@ -30,6 +30,39 @@ end
 ---@param result ResultUI
 ---@return DrawerUINode[]
 local function connection_nodes(handler, conn, result)
+  ---Fully qualified name: project.dataset.table for BigQuery, schema.table elsewhere.
+  ---@param struct DBStructure
+  ---@return string
+  local function qualified_name(struct)
+    local is_table = struct.type == "table" or struct.type == "view"
+    local schema = struct.schema
+    -- structural nodes (schema/dataset) repeat their own name as the schema
+    if schema == vim.NIL or schema == "" or (not is_table and schema == struct.name) then
+      schema = nil
+    end
+
+    if conn.type == "bigquery" and (schema or not is_table) then
+      local dataset = schema or struct.name
+      -- the driver resolves the project; read it back from the table helpers
+      local ok, helpers = pcall(handler.connection_get_helpers, handler, conn.id, {
+        table = "_",
+        schema = dataset,
+        materialization = "table",
+      })
+      local project = ok and helpers and (helpers.List or ""):match("`(.+)%.[^.]+%.[^.]+`")
+      project = project or (conn.url or ""):match("^bigquery://([^/?#]+)")
+      local parts = { project, dataset }
+      if is_table then
+        parts[#parts + 1] = struct.name
+      end
+      return table.concat(vim.tbl_filter(function(v)
+        return v and v ~= ""
+      end, parts), ".")
+    end
+
+    return (schema and schema ~= "") and (schema .. "." .. struct.name) or struct.name
+  end
+
   ---@param structs DBStructure[]
   ---@param parent_id string
   ---@param parent_path? { name: string, schema: string, type: string }[]
@@ -56,6 +89,9 @@ local function connection_nodes(handler, conn, result)
         schema = struct.schema,
         type = struct.type,
         metadata_scope = { path = path, node_id = node_id },
+        full_path = function()
+          return qualified_name(struct)
+        end,
       }, to_tree_nodes(struct.children, node_id, path)) --[[@as DrawerUINode]]
 
       if struct.type == "table" or struct.type == "view" then
