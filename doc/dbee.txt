@@ -191,6 +191,7 @@ Here are the defaults:
           { key = "dd", mode = "n", action = "action_3" },
           -- copy the full path of a table/schema (project.dataset.table for BigQuery, schema.table otherwise)
           { key = "yy", mode = "n", action = "copy_path" },
+          { key = "K", mode = "n", action = "show_ddl" },
           -- open the connection's scratchpad and focus the editor
           { key = "o", mode = "n", action = "open_scratchpad" },
           -- mappings for menu popups:

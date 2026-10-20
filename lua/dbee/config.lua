@@ -120,6 +120,8 @@ config.default = {
       { key = "dd", mode = "n", action = "action_3" },
       -- copy the full path of a table/schema (project.dataset.table for BigQuery, schema.table otherwise)
       { key = "yy", mode = "n", action = "copy_path" },
+      -- show the DDL of a table/view in a floating window
+      { key = "K", mode = "n", action = "show_ddl" },
       -- open the connection's scratchpad and focus the editor
       { key = "o", mode = "n", action = "open_scratchpad" },
       -- mappings for menu popups:

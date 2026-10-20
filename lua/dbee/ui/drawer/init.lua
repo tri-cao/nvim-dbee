@@ -16,6 +16,7 @@ local expansion = require("dbee.ui.drawer.expansion")
 ---@field action_1? drawer_node_action primary action if function takes a second selection parameter, pick_items get picked before the call
 ---@field action_2? drawer_node_action secondary action if function takes a second selection parameter, pick_items get picked before the call
 ---@field action_3? drawer_node_action tertiary action if function takes a second selection parameter, pick_items get picked before the call
+---@field show_ddl? fun() show the node's DDL in a floating window
 ---@field full_path? fun():string fully qualified name of the node
 ---@field action_add_connection? drawer_node_action add a connection to this source
 ---@field action_edit_source? drawer_node_action edit the source file for this connection
@@ -379,6 +380,12 @@ function DrawerUI:get_actions()
       vim.api.nvim_set_current_win(mouse.winid)
       vim.api.nvim_win_set_cursor(mouse.winid, { mouse.line, 0 })
       self:do_action("action_1")
+    end,
+    show_ddl = function()
+      local node = self.tree:get_node() --[[@as DrawerUINode]]
+      if node and type(node.show_ddl) == "function" then
+        node.show_ddl()
+      end
     end,
     copy_path = function()
       local node = self.tree:get_node() --[[@as DrawerUINode]]

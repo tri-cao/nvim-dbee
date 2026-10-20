@@ -67,6 +67,7 @@ func (*Postgres) GetHelpers(opts *core.TableOptions) map[string]string {
 	`
 
 	return map[string]string{
+		"DDL":     postgresDDLQuery(opts),
 		"List":    fmt.Sprintf("SELECT * FROM %q.%q LIMIT 500", opts.Schema, opts.Table),
 		"Columns": fmt.Sprintf("SELECT * FROM information_schema.columns WHERE table_name='%s' AND table_schema='%s'", opts.Table, opts.Schema),
 		"Indexes": fmt.Sprintf("SELECT * FROM pg_indexes WHERE tablename='%s' AND schemaname='%s'", opts.Table, opts.Schema),

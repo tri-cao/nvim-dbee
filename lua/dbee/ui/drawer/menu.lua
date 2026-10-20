@@ -16,6 +16,7 @@ local action_descriptions = {
   action_2 = "Rename note or edit / activate connection",
   action_3 = "Delete note or connection",
   open_scratchpad = "Open connection scratchpad and focus editor",
+  show_ddl = "Show table DDL",
   copy_path = "Copy full path (project.dataset.table / schema.table)",
   collapse = "Collapse node",
   expand = "Expand node",

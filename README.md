@@ -252,6 +252,7 @@ Here are a few steps to quickly get started:
       below.)
     - Press `<CR>` on a connection to activate it and expand / collapse it; on a dataset, schema,
       or database group to expand / collapse it; on a table or view to run its `List` query directly.
+    - Press `K` on a table or view to show its DDL in a floating window
     - Press `yy` on a table, view, or dataset/schema to copy its full path
       (`project.dataset.table` for BigQuery, `schema.table` for other databases).
     - Press `o` on a connection or any dataset, database, table, or column inside it to open that

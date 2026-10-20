@@ -101,9 +101,13 @@ func (c *Client) QueryUntilNotEmpty(ctx context.Context, queries ...string) (*Re
 		return nil, fmt.Errorf("c.db.Conn: %w", err)
 	}
 
-	for _, query := range queries {
+	for i, query := range queries {
 		rows, err := conn.QueryContext(ctx, query)
 		if err != nil {
+			// fallback queries are best effort (e.g. ROW_COUNT() is unsupported on StarRocks)
+			if i > 0 {
+				break
+			}
 			_ = conn.Close()
 			return nil, fmt.Errorf("conn.QueryContext: %w", err)
 		}

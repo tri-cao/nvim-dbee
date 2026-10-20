@@ -97,6 +97,10 @@ local function connection_nodes(handler, conn, result)
       if struct.type == "table" or struct.type == "view" then
         local table_opts = { table = struct.name, schema = struct.schema, materialization = struct.type }
 
+        node.show_ddl = function()
+          require("dbee.ui.editor.hover").show_table_ddl(handler, conn.id, table_opts, qualified_name(struct))
+        end
+
         -- Execute the default table query directly.
         node.action_1 = function(cb)
           local helpers = handler:connection_get_helpers(conn.id, table_opts)

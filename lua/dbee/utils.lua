@@ -226,8 +226,12 @@ function M.query_under_cursor(bufnr)
     if node:type() == "statement" then
       local node_start_row, _, node_end_row, _ = node:range()
       if cursor_row >= node_start_row and cursor_row <= node_end_row then
-        query = vim.treesitter.get_node_text(node, tmp_buf)
-        start_row, end_row = node_start_row, node_end_row
+        -- a node with parse errors (e.g. StarRocks/MySQL-specific DDL) may be truncated,
+        -- so leave query empty and let the line-block fallback below handle it
+        if not node:has_error() then
+          query = vim.treesitter.get_node_text(node, tmp_buf)
+          start_row, end_row = node_start_row, node_end_row
+        end
         break
       end
     end
@@ -235,6 +239,26 @@ function M.query_under_cursor(bufnr)
 
   -- clean up the tmp_buf
   vim.api.nvim_buf_delete(tmp_buf, { force = true })
+
+  -- treesitter doesn't parse every dialect's statements (e.g. "ALTER TABLE a RENAME b"),
+  -- so fall back to the block of lines around the cursor delimited by blank lines or ";"
+  if query == "" and lines[cursor_row + 1] and vim.trim(lines[cursor_row + 1]) ~= "" then
+    local function blank(i)
+      return not lines[i + 1] or vim.trim(lines[i + 1]) == ""
+    end
+    local function terminated(i)
+      return vim.trim(lines[i + 1]):sub(-1) == ";"
+    end
+    start_row, end_row = cursor_row, cursor_row
+    while start_row > 0 and not blank(start_row - 1) and not terminated(start_row - 1) do
+      start_row = start_row - 1
+    end
+    while end_row < #lines - 1 and not terminated(end_row) and not blank(end_row + 1) do
+      end_row = end_row + 1
+    end
+    query = table.concat(vim.list_slice(lines, start_row + 1, end_row + 1), "\n")
+  end
+
   return query:gsub(";", ""), start_row, end_row
 end
 

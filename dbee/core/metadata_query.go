@@ -145,7 +145,7 @@ func QueryMetadataChanges(query string) []MetadataChange {
 		if i < len(tokens) && (tokens[i].is("TABLE") || tokens[i].is("VIEW") || tokens[i].is("COLUMN") || tokens[i].is("INDEX")) {
 			kind := tokens[i]
 			i++
-			change.Parent = verb == "CREATE" || verb == "RENAME"
+			change.Parent = verb == "CREATE" || verb == "RENAME" || verb == "DROP"
 			if kind.is("INDEX") {
 				// Indexes are stored with their owning table, not as tree nodes.
 				for i < len(tokens) && !tokens[i].is("ON") {
@@ -170,7 +170,9 @@ func QueryMetadataChanges(query string) []MetadataChange {
 			}
 			// Multiple targets, cascades and moves can affect other subtrees.
 			for j := i; j < len(tokens); j++ {
-				if tokens[j].is("TO") && j > i && tokens[j-1].is("RENAME") {
+				// Table renames ("RENAME [TO|AS] b", MySQL/StarRocks "RENAME b") and swaps
+				// change sibling nodes; renaming a column, index etc. stays within the table.
+				if tokens[j].is("SWAP") || tokens[j].is("RENAME") && (j+1 >= len(tokens) || !(tokens[j+1].is("COLUMN") || tokens[j+1].is("INDEX") || tokens[j+1].is("KEY") || tokens[j+1].is("CONSTRAINT") || tokens[j+1].is("PARTITION") || tokens[j+1].is("ROLLUP"))) {
 					change.Parent = true
 				}
 				if tokens[j].is("CASCADE") || tokens[j].is("SCHEMA") || j == i && tokens[j].is(",") {

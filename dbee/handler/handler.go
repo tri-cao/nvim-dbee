@@ -288,10 +288,11 @@ func (h *Handler) ConnectionGetDDL(connID core.ConnectionID, opts *core.TableOpt
 	ddl, ok := snapshot.DDL[core.ColumnKey(opts)]
 	if !ok {
 		// Adapters may skip bulk DDL collection; read just this object's DDL.
-		if live, err := c.GetDDL(opts); err == nil {
+		live, err := c.GetDDL(opts)
+		if err == nil {
 			return live, nil
 		}
-		return "", fmt.Errorf("DDL for %s.%s is unavailable in cached metadata", opts.Schema, opts.Table)
+		return "", fmt.Errorf("DDL for %s.%s is unavailable in cached metadata: %w", opts.Schema, opts.Table, err)
 	}
 	return ddl, nil
 }
