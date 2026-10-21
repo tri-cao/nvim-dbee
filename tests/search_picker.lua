@@ -35,6 +35,16 @@ local handler = {
   source_get_connections = function(_, source)
     return source == "connections" and connections or { connections[1] }
   end,
+  register_event_listener = function(self, event, listener)
+    self.listeners = self.listeners or {}
+    self.listeners[event] = listener
+  end,
+  -- Finishes later, like the backend's metadata_refresh_state_changed event.
+  connection_load_metadata_async = function(self, id)
+    vim.schedule(function()
+      self.listeners.metadata_refresh_state_changed { conn_id = id, node_id = id, refreshing = false }
+    end)
+  end,
   connection_get_structure = function(_, id)
     assert(not vim.in_fast_event(), "metadata RPC called from a fast event")
     metadata_reads[id] = (metadata_reads[id] or 0) + 1
@@ -68,8 +78,15 @@ local handler = {
       { name = "empty_schema", schema = "empty_schema", type = "schema", children = {} },
     }
   end,
-  connection_get_ddl = function(_, id, opts)
+  -- Replies later, like the backend's ddl_loaded event.
+  connection_get_ddl_async = function(self, id, opts, cb)
     ddl_reads = ddl_reads + 1
+    local ok, ddl = pcall(self.ddl_for, id, opts)
+    vim.defer_fn(function()
+      cb(ok and ddl or nil, not ok and ddl or nil)
+    end, 50)
+  end,
+  ddl_for = function(id, opts)
     assert(id == "pg" or id == "bq")
     assert(opts.schema == "public" or opts.schema == "analytics")
     if opts.table == "no_ddl" then
@@ -139,6 +156,11 @@ end
 local function preview_text(picker)
   return table.concat(vim.api.nvim_buf_get_lines(picker.preview.win.buf, 0, -1, false), "\n")
 end
+local function wait_preview(picker, text)
+  wait_for(function()
+    return preview_text(picker):find(text, 1, true) ~= nil
+  end, "preview never showed " .. text)
+end
 local function enter(picker)
   -- Exercise the actual Snacks Enter mapping in normal mode.
   vim.cmd("stopinsert")
@@ -159,7 +181,8 @@ assert(table.concat(notices, "\n"):find("Offline", 1, true), "offline connection
 filter(picker, "users", 2)
 filter(picker, "Production users", 1)
 assert(picker:current().text == "Production / public / users [table]", "schema/table separator is not a slash")
-assert(preview_text(picker):find("CREATE TABLE public.users", 1, true), "table preview lacks DDL")
+assert(preview_text(picker):find("Loading DDL", 1, true), "preview blocked on DDL instead of loading it async")
+wait_preview(picker, "CREATE TABLE public.users")
 local reads = ddl_reads
 picker.preview:show(picker, { force = true })
 assert(ddl_reads == reads, "preview fetched the same DDL again")
@@ -170,10 +193,10 @@ assert(preview_text(picker) == "", "connection detail is not empty")
 filter(picker, "Warehouse [dataset]", 2)
 assert(preview_text(picker) == "", "dataset detail is not empty")
 filter(picker, "Production no_ddl", 1)
-assert(preview_text(picker):find("DDL unavailable", 1, true), "DDL error broke preview")
+wait_preview(picker, "DDL unavailable")
 filter(picker, "Warehouse users", 1)
 assert(picker:current().text == "Warehouse / analytics / users [table]", "dataset/table separator is not a slash")
-assert(preview_text(picker):find("CREATE TABLE analytics.users", 1, true))
+wait_preview(picker, "CREATE TABLE analytics.users")
 assert(metadata_reads.pg == 1 and metadata_reads.bq == 1 and metadata_reads.offline == 1, "typing reloaded metadata")
 enter(picker)
 wait_for(function()
@@ -199,7 +222,7 @@ end
 assert(#executions == 1, "group Enter ran a query")
 
 picker = open("Production user_view")
-assert(preview_text(picker):find("CREATE VIEW public.user_view", 1, true))
+wait_preview(picker, "CREATE VIEW public.user_view")
 enter(picker)
 wait_for(function()
   return #executions == 2

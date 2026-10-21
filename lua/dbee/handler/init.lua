@@ -312,6 +312,40 @@ function Handler:connection_get_ddl(id, opts)
   return ddl
 end
 
+local ddl_requests, ddl_request_count = {}, 0
+
+-- Reads DDL in the backend without blocking the UI; a live lookup on an
+-- unreachable database can take seconds.
+---@param id connection_id
+---@param opts { table: string, schema: string, materialization: string }
+---@param cb fun(ddl?: string, err?: string)
+function Handler:connection_get_ddl_async(id, opts, cb)
+  if ddl_request_count == 0 then
+    self:register_event_listener("ddl_loaded", function(data)
+      local done = ddl_requests[data.request_id]
+      ddl_requests[data.request_id] = nil
+      if done then
+        done(data.error == nil and data.ddl or nil, data.error)
+      end
+    end)
+  end
+  ddl_request_count = ddl_request_count + 1
+  local request_id = tostring(ddl_request_count)
+  ddl_requests[request_id] = cb
+  local ok, err = pcall(vim.fn.DbeeConnectionGetDDLAsync, id, opts, request_id)
+  if not ok then
+    ddl_requests[request_id] = nil
+    if tostring(err):find("unknown request method: 0:function:DbeeConnectionGetDDLAsync", 1, true) then
+      error(
+        'DBee backend is outdated: missing DbeeConnectionGetDDLAsync. Run :lua require("dbee").install("go"), '
+          .. "wait for installation to finish, then restart Neovim.",
+        0
+      )
+    end
+    error(err, 0)
+  end
+end
+
 ---@param id connection_id
 ---@return ConnectionParams?
 function Handler:connection_get_params(id)

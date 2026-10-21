@@ -24,7 +24,35 @@ local action_descriptions = {
   cancel_call = "Cancel current query",
   refresh = "Run current query again, keeping results while loading",
   goto_query = "Go to connection scratchpad with the displayed query",
+  filter = "Filter/sort the displayed query with WHERE and ORDER BY",
 }
+
+-- Strips leading keywords users may type themselves and surrounding whitespace.
+---@param value string
+---@param keyword string lua pattern matching the keyword
+---@return string
+local function clean_clause(value, keyword)
+  value = vim.trim(value or "")
+  return vim.trim((value:gsub("^" .. keyword .. "%s+", "")))
+end
+
+-- Wraps the query as a subquery so filters work regardless of its shape.
+---@param query string
+---@param where string
+---@param order_by string
+---@return string
+local function build_filter_query(query, where, order_by)
+  query = vim.trim(query):gsub("[;%s]+$", "")
+  -- newline before ")" keeps a trailing line comment from swallowing it
+  local wrapped = "SELECT * FROM (\n" .. query .. "\n) dbee_filter"
+  if where ~= "" then
+    wrapped = wrapped .. "\nWHERE " .. where
+  end
+  if order_by ~= "" then
+    wrapped = wrapped .. "\nORDER BY " .. order_by
+  end
+  return wrapped
+end
 
 -- ResultUI represents the part of ui with displayed results
 ---@class ResultUI
@@ -45,6 +73,7 @@ local action_descriptions = {
 ---@field private window_options table<string, any> a table of window options.
 ---@field private buffer_options table<string, any> a table of buffer options.
 ---@field private header? ResultHeader pinned column names
+---@field private filter? { base_query: string, where: string, order_by: string, query: string } active WHERE/ORDER BY box values
 local ResultUI = {}
 
 ---@param handler Handler
@@ -203,6 +232,16 @@ end
 function ResultUI:update_winbar()
   if self:has_window() and vim.api.nvim_win_get_buf(self.winid) == self.bufnr then
     local winbar = self.result_winbar
+    if self.filter then
+      local parts = {}
+      if self.filter.where ~= "" then
+        table.insert(parts, "WHERE " .. self.filter.where)
+      end
+      if self.filter.order_by ~= "" then
+        table.insert(parts, "ORDER BY " .. self.filter.order_by)
+      end
+      winbar = winbar .. " | " .. table.concat(parts, " "):gsub("%%", "%%%%")
+    end
     if self.refresh_progress then
       winbar = winbar .. " | " .. self.refresh_progress:gsub("%%", "%%%%")
     end
@@ -417,6 +456,9 @@ function ResultUI:get_actions()
     goto_query = function()
       self:goto_query()
     end,
+    filter = function()
+      self:filter_prompt()
+    end,
   }
 end
 
@@ -443,10 +485,25 @@ function ResultUI:set_call(call)
   self.page_index = 0
   self.page_ammount = 0
   self.current_call = call
+  -- a call that isn't the filtered query (new query, history entry) drops the filter
+  if self.filter and call.query ~= self.filter.query then
+    self.filter = nil
+  end
+  self:update_winbar()
 end
 
 --- Run the displayed query again without clearing its result buffer.
 function ResultUI:refresh()
+  if self.current_call then
+    self:run_in_place(self.current_call.query)
+  end
+end
+
+--- Run a query on the displayed call's connection without clearing its result buffer.
+---@private
+---@param query string
+---@return boolean # whether the query was started
+function ResultUI:run_in_place(query)
   local call = self.current_call
   if
     not call
@@ -455,18 +512,18 @@ function ResultUI:refresh()
     or call.state == "executing"
     or call.state == "retrieving"
   then
-    return
+    return false
   end
   local conn_id = call.connection_id
   if not conn_id or conn_id:match("^%s*$") then
     vim.notify("DBee: This query's history is missing its original connection.", vim.log.levels.ERROR)
-    return
+    return false
   end
 
-  local ok, refreshed = pcall(self.handler.connection_execute, self.handler, conn_id, call.query)
+  local ok, refreshed = pcall(self.handler.connection_execute, self.handler, conn_id, query)
   if not ok then
     vim.notify("DBee: Result refresh failed: " .. tostring(refreshed), vim.log.levels.ERROR)
-    return
+    return false
   end
   self.stop_progress()
   self.refresh_call = refreshed
@@ -476,6 +533,63 @@ function ResultUI:refresh()
   end, self.progress_opts)
   -- A fast query may already have completed before the execute RPC returned.
   self:on_call_state_changed { call = refreshed }
+  return true
+end
+
+--- Column names from the displayed table's header line; the row-number column has none.
+---@private
+---@return string[]
+function ResultUI:column_names()
+  local header = vim.api.nvim_buf_get_lines(self.bufnr, 0, 1, false)[1] or ""
+  local names = {}
+  for _, cell in ipairs(vim.split(header, "│", { plain = true })) do
+    cell = vim.trim(cell)
+    if cell ~= "" then
+      names[#names + 1] = cell
+    end
+  end
+  return names
+end
+
+--- Opens a box to edit WHERE and ORDER BY clauses applied to the displayed query.
+--- Clearing both clauses restores the original query.
+function ResultUI:filter_prompt()
+  local call = self.current_call
+  if not call or not call.query then
+    return
+  end
+  local filter = self.filter or { base_query = call.query, where = "", order_by = "" }
+
+  require("dbee.ui.common.floats").prompt({
+    { key = "WHERE", value = filter.where },
+    { key = "ORDER BY", value = filter.order_by },
+  }, {
+    title = "Filter results",
+    callback = function(kv)
+      local where = clean_clause(kv["WHERE"], "[wW][hH][eE][rR][eE]")
+      local order_by = clean_clause(kv["ORDER BY"], "[oO][rR][dD][eE][rR]%s+[bB][yY]")
+      local query = filter.base_query
+      if where ~= "" or order_by ~= "" then
+        query = build_filter_query(filter.base_query, where, order_by)
+      end
+      local next_filter = nil
+      if query ~= filter.base_query then
+        next_filter = { base_query = filter.base_query, where = where, order_by = order_by, query = query }
+      end
+      -- prompt callbacks run inside the float's BufWriteCmd; defer so the window closes first
+      vim.schedule(function()
+        local previous = self.filter
+        self.filter = next_filter
+        if not self:run_in_place(query) then
+          self.filter = previous
+        end
+      end)
+    end,
+  })
+  -- the prompt focuses its float; start typing at the end of the WHERE line
+  require("dbee.completion.columns").attach(vim.api.nvim_get_current_buf(), self:column_names())
+  vim.api.nvim_win_set_cursor(0, { 1, 0 })
+  vim.cmd("startinsert!")
 end
 
 -- Appends the displayed call's query to its connection's scratchpad and focuses the editor.

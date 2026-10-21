@@ -279,6 +279,8 @@ config.default = {
       { key = "R", mode = "n", action = "refresh" },
       -- go to the connection's scratchpad with the displayed query appended
       { key = "gd", mode = "n", action = "goto_query" },
+      -- filter/sort the displayed query with a WHERE / ORDER BY box
+      { key = "gf", mode = "n", action = "filter" },
       -- cycle only through open scratchpads
       {
         key = "[b",

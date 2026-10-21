@@ -281,6 +281,29 @@ func (h *Handler) ConnectionGetDDL(connID core.ConnectionID, opts *core.TableOpt
 	if opts == nil {
 		return "", errors.New("opts cannot be nil")
 	}
+	return h.connectionDDL(c, opts)
+}
+
+// ConnectionGetDDLAsync reads DDL in the background and reports it through the
+// ddl_loaded event, so a live lookup on a slow database never blocks the UI.
+func (h *Handler) ConnectionGetDDLAsync(connID core.ConnectionID, opts *core.TableOptions, requestID string) error {
+	c, ok := h.lookupConnection[connID]
+	if !ok {
+		return fmt.Errorf("unknown connection with id: %q", connID)
+	}
+	if opts == nil {
+		return errors.New("opts cannot be nil")
+	}
+	h.metadataJobs.Add(1)
+	go func() {
+		defer h.metadataJobs.Done()
+		ddl, err := h.connectionDDL(c, opts)
+		h.events.DDLLoaded(requestID, ddl, err)
+	}()
+	return nil
+}
+
+func (h *Handler) connectionDDL(c *core.Connection, opts *core.TableOptions) (string, error) {
 	snapshot, err := h.connectionMetadata(c, false)
 	if err != nil {
 		return "", err

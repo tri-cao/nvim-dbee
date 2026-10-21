@@ -27,11 +27,11 @@ func TestBigQueryHelpersUseConnectionProject(t *testing.T) {
 			&bigQueryHelperAdapter{Adapter: &BigQuery{}, driver: &bigQueryDriver{c: client}})
 		require.NoError(t, err)
 		helpers := conn.GetHelpers(opts)
-		require.Equal(t, "SELECT * FROM `"+project+".analytics.events` TABLESAMPLE SYSTEM (5 PERCENT)", helpers["List"])
+		require.Equal(t, "SELECT * FROM `"+project+".analytics.events`", helpers["List"])
 		require.Equal(t, "SELECT * FROM `"+project+".analytics.INFORMATION_SCHEMA.COLUMNS` WHERE TABLE_SCHEMA = 'analytics' AND TABLE_NAME = 'events'", helpers["Columns"])
 		explicit := *opts
 		explicit.Project = "source-project"
-		require.Equal(t, "SELECT * FROM `source-project.analytics.events` TABLESAMPLE SYSTEM (5 PERCENT)", conn.GetHelpers(&explicit)["List"])
+		require.Equal(t, "SELECT * FROM `source-project.analytics.events`", conn.GetHelpers(&explicit)["List"])
 	}
 	require.Empty(t, opts.Project, "helper resolution must not change the caller's options")
 	require.Equal(t, "analytics", opts.Schema)
@@ -40,5 +40,5 @@ func TestBigQueryHelpersUseConnectionProject(t *testing.T) {
 
 func TestBigQueryHelpersKeepExplicitProject(t *testing.T) {
 	helpers := (&BigQuery{}).GetHelpers(&core.TableOptions{Project: "source-project", Schema: "dataset", Table: "events"})
-	require.Equal(t, "SELECT * FROM `source-project.dataset.events` TABLESAMPLE SYSTEM (5 PERCENT)", helpers["List"])
+	require.Equal(t, "SELECT * FROM `source-project.dataset.events`", helpers["List"])
 }

@@ -346,6 +346,8 @@ Here are the defaults:
           { key = "R", mode = "n", action = "refresh" },
           -- go to the connection's scratchpad with the displayed query appended
           { key = "gd", mode = "n", action = "goto_query" },
+          -- filter/sort the displayed query with a WHERE / ORDER BY box
+          { key = "gf", mode = "n", action = "filter" },
           -- next/previous page
           { key = "L", mode = "", action = "page_next" },
           { key = "H", mode = "", action = "page_prev" },
@@ -597,6 +599,12 @@ Here are a few steps to quickly get started:
     and column names stay visible. When the new results are ready, they replace
     the old table, starting at the first page. `<C-c>` cancels the refresh. Errors
     and cancellation keep the previous results visible.
+- In the "result" buffer, press `gf` to open a box with `WHERE` and `ORDER BY`
+    lines; the displayed columns are suggested while typing. Fill them in and
+    save (`:w` or `<CR>` in insert mode) to rerun the
+    displayed query wrapped as `SELECT * FROM (<query>) dbee_filter WHERE ...
+    ORDER BY ...`. The active filter shows in the window bar. Press `gf` again
+    to edit it; clear both lines to restore the original query.
 - In the "result" buffer, press `>` in normal mode to show the current row as JSON
     in a split to the right, 50 columns wide. The new buffer has filetype `json`.
     In visual mode, `>` shows the full value of the column under the cursor;

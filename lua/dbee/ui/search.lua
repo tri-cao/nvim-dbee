@@ -145,16 +145,36 @@ function M.open(handler, editor, result, open_ui, pattern)
         return
       end
       -- Read DDL only for the selected table, and reuse it while browsing.
-      if not ctx.item.ddl_lines then
-        local loaded, ddl = pcall(handler.connection_get_ddl, handler, ctx.item.conn_id, ctx.item.table_opts)
-        if loaded and type(ddl) == "string" and ddl ~= "" then
-          ctx.item.ddl_lines = vim.split(ddl, "\n", { plain = true })
-          ctx.item.ddl_available = true
-        else
-          ctx.item.ddl_lines = { "DDL unavailable", loaded and "" or tostring(ddl) }
+      -- The lookup may hit a slow database, so it runs in the background.
+      local item, picker = ctx.item, ctx.picker
+      if not item.ddl_lines and not item.ddl_loading then
+        item.ddl_loading = true
+        local function store(ddl, err)
+          item.ddl_loading = nil
+          if type(ddl) == "string" and ddl ~= "" then
+            item.ddl_lines = vim.split(ddl, "\n", { plain = true })
+            item.ddl_available = true
+          else
+            item.ddl_lines = { "DDL unavailable", err and tostring(err) or "" }
+          end
+        end
+        local function done(ddl, err)
+          store(ddl, err)
+          -- Redraw only if the user is still on this item.
+          if not picker.closed and picker:current { resolve = false } == item then
+            picker.preview:show(picker, { force = true })
+          end
+        end
+        local started, err = pcall(handler.connection_get_ddl_async, handler, item.conn_id, item.table_opts, done)
+        if not started then
+          store(nil, err)
         end
       end
       ctx.preview:set_title("DDL")
+      if not item.ddl_lines then
+        ctx.preview:set_lines { "Loading DDL…" }
+        return
+      end
       ctx.preview:set_lines(ctx.item.ddl_lines)
       if ctx.item.ddl_available then
         ctx.preview:highlight { ft = "sql" }

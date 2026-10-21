@@ -25,6 +25,7 @@ return function()
     { type = "function", name = "DbeeConnectionGetCalls", sync = true, opts = vim.empty_dict() },
     { type = "function", name = "DbeeConnectionGetColumns", sync = true, opts = vim.empty_dict() },
     { type = "function", name = "DbeeConnectionGetDDL", sync = true, opts = vim.empty_dict() },
+    { type = "function", name = "DbeeConnectionGetDDLAsync", sync = true, opts = vim.empty_dict() },
     { type = "function", name = "DbeeConnectionGetHelpers", sync = true, opts = vim.empty_dict() },
     { type = "function", name = "DbeeConnectionGetParams", sync = true, opts = vim.empty_dict() },
     { type = "function", name = "DbeeConnectionGetStructure", sync = true, opts = vim.empty_dict() },

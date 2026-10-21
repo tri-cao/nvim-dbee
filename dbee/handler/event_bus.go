@@ -73,6 +73,18 @@ func (eb *eventBus) MetadataRefreshStateChanged(id core.ConnectionID, scope *cor
 	}`, id, nodeID, refreshing, errMsg))
 }
 
+// DDLLoaded reports an async DDL lookup. Data goes as an ExecLua argument
+// because DDL text can hold any characters, which %q can't always escape for Lua.
+func (eb *eventBus) DDLLoaded(requestID string, ddl string, err error) {
+	data := map[string]any{"request_id": requestID, "ddl": ddl}
+	if err != nil {
+		data["error"] = err.Error()
+	}
+	if err := eb.vim.ExecLua(`require("dbee.handler.__events").trigger("ddl_loaded", ...)`, nil, data); err != nil {
+		eb.log.Infof("eb.vim.ExecLua: %s", err)
+	}
+}
+
 // DatabaseSelected is called when the selected database of a connection is changed.
 // Sends the new database name along with affected connection ID to the lua event handler.
 func (eb *eventBus) DatabaseSelected(id core.ConnectionID, dbname string) {

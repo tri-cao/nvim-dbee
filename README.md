@@ -303,6 +303,8 @@ Here are a few steps to quickly get started:
   - Blink can use the `dbee.completion.blink` provider in `sources.providers`. Enable it for SQL
     filetypes to complete both scratchpads and ordinary SQL files using DBee's active connection.
     Set `editor.completion.auto = false` when Blink manages the completion menu.
+    Enable it for the `dbee` filetype too (`sources.per_filetype.dbee = { "dbee" }`) to get column
+    suggestions in the result filter box (`gf`); without Blink, built-in completion offers them.
     To keep suggestions after commas while typing spaces or tabs, allow whitespace triggers for SQL.
     Run the Enter continuation helper before Blink's accept/fallback actions to also continue
     suggestions after newlines in DBee scratchpads and ordinary SQL files:

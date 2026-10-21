@@ -1,4 +1,5 @@
 local editor_completion = require("dbee.ui.editor.completion")
+local columns = require("dbee.completion.columns")
 local keyword_provider = {
   complete = function(_, text, cursor)
     return require("dbee.completion").complete(nil, text, cursor)
@@ -13,7 +14,7 @@ function Source.new()
 end
 
 function Source:enabled()
-  return sql_filetypes[vim.bo.filetype] == true
+  return sql_filetypes[vim.bo.filetype] == true or columns.is_attached(vim.api.nvim_get_current_buf())
 end
 
 function Source:get_trigger_characters()
@@ -45,7 +46,25 @@ end
 
 function Source:get_completions(ctx, callback)
   local items = {}
-  if vim.api.nvim_buf_is_valid(ctx.bufnr) and sql_filetypes[vim.bo[ctx.bufnr].filetype] then
+  if columns.is_attached(ctx.bufnr) then
+    local start, matches = columns.complete(ctx.bufnr, ctx.cursor)
+    local kind = vim.lsp.protocol.CompletionItemKind.Field
+    for _, match in ipairs(start >= 0 and matches or {}) do
+      items[#items + 1] = {
+        label = match.word,
+        detail = match.menu,
+        kind = kind,
+        insertTextFormat = vim.lsp.protocol.InsertTextFormat.PlainText,
+        textEdit = {
+          newText = match.word,
+          range = {
+            start = { line = ctx.cursor[1] - 1, character = start },
+            ["end"] = { line = ctx.cursor[1] - 1, character = ctx.cursor[2] },
+          },
+        },
+      }
+    end
+  elseif vim.api.nvim_buf_is_valid(ctx.bufnr) and sql_filetypes[vim.bo[ctx.bufnr].filetype] then
     if not editor_completion.is_attached(ctx.bufnr) and not self.provider then
       -- Use DBee's active connection in ordinary SQL files without opening its UI.
       local ok, provider = pcall(function()

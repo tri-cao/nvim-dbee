@@ -7,7 +7,12 @@ import (
 	"fmt"
 	"strings"
 	"sync"
+	"time"
 )
+
+// ddlQueryTimeout bounds one DDL lookup, so an unreachable database fails fast
+// instead of waiting for the OS TCP connect timeout.
+var ddlQueryTimeout = 15 * time.Second
 
 // Metadata is a snapshot of database structure, columns, and available DDL.
 type Metadata struct {
@@ -183,7 +188,9 @@ func (c *Connection) GetDDL(opts *TableOptions) (string, error) {
 // queryDDL bypasses user query limits and result history. SHOW CREATE in MySQL
 // returns the object name first, so select its named definition column.
 func (c *Connection) queryDDL(query string) (string, error) {
-	rows, err := c.driver.Query(context.Background(), query)
+	ctx, cancel := context.WithTimeout(context.Background(), ddlQueryTimeout)
+	defer cancel()
+	rows, err := c.driver.Query(ctx, query)
 	if err != nil {
 		return "", err
 	}

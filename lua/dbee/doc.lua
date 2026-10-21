@@ -113,6 +113,7 @@
 ---| '"current_connection_changed"' {conn_id}
 ---| '"database_selected"' {conn_id, database_name}
 ---| '"metadata_refresh_state_changed"' {conn_id, node_id, refreshing, error}
+---| '"ddl_loaded"' {request_id, ddl, error}
 
 ---Available editor events.
 ---@alias editor_event_name

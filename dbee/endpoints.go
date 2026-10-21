@@ -171,6 +171,24 @@ func mountEndpoints(p *plugin.Plugin, h *handler.Handler) {
 		})
 	})
 
+	p.RegisterEndpoint("DbeeConnectionGetDDLAsync", func(args *struct {
+		ID   core.ConnectionID `msgpack:",array"`
+		Opts *struct {
+			Table           string `msgpack:"table"`
+			Schema          string `msgpack:"schema"`
+			Materialization string `msgpack:"materialization"`
+		}
+		RequestID string
+	}) error {
+		if args.Opts == nil {
+			return fmt.Errorf("opts cannot be nil")
+		}
+		return h.ConnectionGetDDLAsync(args.ID, &core.TableOptions{
+			Table: args.Opts.Table, Schema: args.Opts.Schema,
+			Materialization: core.StructureTypeFromString(args.Opts.Materialization),
+		}, args.RequestID)
+	})
+
 	p.RegisterEndpoint("DbeeConnectionRefreshMetadata", func(args *struct {
 		ID    core.ConnectionID `msgpack:",array"`
 		Scope *core.MetadataScope
