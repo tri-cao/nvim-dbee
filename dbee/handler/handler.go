@@ -58,7 +58,8 @@ func New(vim *nvim.Nvim, logger *plugin.Logger) *Handler {
 		lookupCall:       make(map[core.CallID]*core.Call),
 	}
 
-	if err := h.restoreCallLog(); err != nil {
+	// A missing log is normal (first run, or /tmp was cleaned).
+	if err := h.restoreCallLog(); err != nil && !errors.Is(err, os.ErrNotExist) {
 		h.log.Infof("h.restoreCallLog: %s", err)
 	}
 

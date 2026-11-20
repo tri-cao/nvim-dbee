@@ -5,6 +5,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"runtime"
 
 	"github.com/neovim/go-client/nvim"
 )
@@ -24,9 +25,28 @@ func NewLogger(vim *nvim.Nvim) *Logger {
 	}
 }
 
+// cacheDir mirrors stdpath("cache") without an RPC call. Logging can happen
+// before the RPC server starts serving, where a call to Neovim would deadlock.
+func cacheDir() (string, error) {
+	appName := os.Getenv("NVIM_APPNAME")
+	if appName == "" {
+		appName = "nvim"
+	}
+	if dir := os.Getenv("XDG_CACHE_HOME"); dir != "" {
+		return filepath.Join(dir, appName), nil
+	}
+	if runtime.GOOS == "windows" {
+		return filepath.Join(os.Getenv("LOCALAPPDATA"), "Temp", appName), nil
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(home, ".cache", appName), nil
+}
+
 func (l *Logger) setupFile() error {
-	var fileName string
-	err := l.vim.Call("stdpath", &fileName, "cache")
+	fileName, err := cacheDir()
 	if err != nil {
 		return err
 	}
