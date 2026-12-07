@@ -107,8 +107,27 @@ function layouts.Default:configure_window_on_switch(on_switch, winid, open_fn, i
       vim.api.nvim_win_set_buf(0, buf)
     end
   else
-    action = function(win, _, _)
+    action = function(win, buf, _)
       open_fn(win)
+      if is_editor then
+        return
+      end
+      -- A buffer picked from another panel (e.g. a bufferline click) belongs in
+      -- the editor: restore this panel and show the buffer there instead.
+      vim.schedule(function()
+        local editor_win = self.windows["editor"]
+        if
+          not editor_win
+          or editor_win == win
+          or not vim.api.nvim_win_is_valid(editor_win)
+          or not vim.api.nvim_buf_is_valid(buf)
+          or vim.bo[buf].buftype ~= ""
+        then
+          return
+        end
+        vim.api.nvim_set_current_win(editor_win)
+        vim.api.nvim_win_set_buf(editor_win, buf)
+      end)
     end
   end
 
