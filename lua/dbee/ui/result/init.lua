@@ -73,8 +73,42 @@ end
 ---@field private window_options table<string, any> a table of window options.
 ---@field private buffer_options table<string, any> a table of buffer options.
 ---@field private header? ResultHeader pinned column names
+---@field private hscroll_step integer columns scrolled per horizontal wheel/trackpad tick
+---@field private hscroll_mouse_step integer columns scrolled per shift+wheel notch
 ---@field private filter? { base_query: string, where: string, order_by: string, query: string } active WHERE/ORDER BY box values
 local ResultUI = {}
+
+-- Tame horizontal scrolling: trackpad swipes arrive as <ScrollWheelLeft/Right> (default 'mousescroll'
+-- hor:6 per event), while a mouse wheel scrolls sideways with shift, which Neovim treats as a whole
+-- screen width per notch. Both are remapped to a fixed number of columns.
+---@private
+function ResultUI:configure_hscroll()
+  local function scroll(step, dir)
+    return function()
+      local pos = vim.fn.getmousepos()
+      local winid = (pos.winid ~= 0 and pos.winid) or vim.api.nvim_get_current_win()
+      vim.api.nvim_win_call(winid, function()
+        vim.cmd("normal! " .. step .. dir)
+      end)
+    end
+  end
+  local function map(lhs, step, dir)
+    if not step or step <= 0 then
+      return
+    end
+    for _, mode in ipairs({ "n", "v" }) do
+      vim.keymap.set(mode, lhs, scroll(step, dir), { buffer = self.bufnr, silent = true })
+    end
+  end
+  local pad, mouse = self.hscroll_step, self.hscroll_mouse_step
+  map("<ScrollWheelRight>", pad, "zl")
+  map("<ScrollWheelLeft>", pad, "zh")
+  -- shift+wheel: depending on the terminal/OS it arrives as shifted horizontal or vertical events
+  map("<S-ScrollWheelRight>", mouse, "zl")
+  map("<S-ScrollWheelLeft>", mouse, "zh")
+  map("<S-ScrollWheelDown>", mouse, "zl")
+  map("<S-ScrollWheelUp>", mouse, "zh")
+end
 
 ---@param handler Handler
 ---@param opts? result_config
@@ -90,6 +124,8 @@ function ResultUI:new(handler, opts)
   local o = {
     handler = handler,
     page_size = opts.page_size or 100,
+    hscroll_step = opts.hscroll_step or 4,
+    hscroll_mouse_step = opts.hscroll_mouse_step or 4,
     page_index = 0,
     page_ammount = 0,
     focus_result = opts.focus_result,
@@ -120,6 +156,7 @@ function ResultUI:new(handler, opts)
   -- create a buffer for drawer and configure it
   o.bufnr = common.create_blank_buffer("dbee-result", o.buffer_options)
   common.configure_buffer_mappings(o.bufnr, o:get_actions(), opts.mappings)
+  o:configure_hscroll()
   if opts.pin_header ~= false then
     o.header = Header:new(o.bufnr)
   end
@@ -850,6 +887,7 @@ function ResultUI:show(winid)
 
   common.configure_buffer_options(self.bufnr, self.buffer_options)
   common.configure_buffer_mappings(self.bufnr, self:get_actions(), self.mappings)
+  self:configure_hscroll()
 
   -- configure window options (needs to be set after setting the buffer to window)
   common.configure_window_options(self.winid, self.window_options)
